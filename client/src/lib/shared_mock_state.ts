@@ -186,12 +186,12 @@ export interface SecurityEvent {
 }
 
 class MockState {
-  private ordersRepo: any;
-  private staffRepo: any;
-  private cafeteriasRepo: any;
-  private ledgerRepo: any;
-  private configRepo: any;
-  private securityEventsRepo: any;
+  private ordersRepo: InMemoryOrdersRepo | SupabaseOrdersRepo;
+  private staffRepo: InMemoryStaffRepo | SupabaseStaffRepo;
+  private cafeteriasRepo: InMemoryCafeteriasRepo | SupabaseCafeteriasRepo;
+  private ledgerRepo: InMemoryLedgerRepo | SupabaseLedgerRepo;
+  private configRepo: InMemoryConfigRepo | SupabaseConfigRepo;
+  private securityEventsRepo: InMemorySecurityEventsRepo | SupabaseSecurityEventsRepo;
   
   private persistenceAdapter: LocalStoragePersistenceAdapter;
   private subscribers: Set<() => void> = new Set();
@@ -222,12 +222,12 @@ class MockState {
 
   private loadFromLocalStorage() {
     const loaded = this.persistenceAdapter.load({
-      orders: this.ordersRepo,
-      staff: this.staffRepo,
-      cafeterias: this.cafeteriasRepo,
-      ledger: this.ledgerRepo,
-      config: this.configRepo,
-      securityEvents: this.securityEventsRepo
+      orders: this.ordersRepo as InMemoryOrdersRepo,
+      staff: this.staffRepo as InMemoryStaffRepo,
+      cafeterias: this.cafeteriasRepo as InMemoryCafeteriasRepo,
+      ledger: this.ledgerRepo as InMemoryLedgerRepo,
+      config: this.configRepo as InMemoryConfigRepo,
+      securityEvents: this.securityEventsRepo as InMemorySecurityEventsRepo
     });
 
     if (!loaded) {
@@ -237,42 +237,42 @@ class MockState {
 
   private initializeData() {
     const sections = SeedDataInitializer.getWaiterSections();
-    sections.forEach(s => this.cafeteriasRepo.addWaiterSection(s));
+    sections.forEach(s => (this.cafeteriasRepo as InMemoryCafeteriasRepo).addWaiterSection(s));
 
     const kitchenCategories = SeedDataInitializer.getKitchenCategories();
-    kitchenCategories.forEach(k => this.cafeteriasRepo.addKitchenCategory(k));
+    kitchenCategories.forEach(k => (this.cafeteriasRepo as InMemoryCafeteriasRepo).addKitchenCategory(k));
 
     const staff = SeedDataInitializer.getStaff();
-    staff.forEach(s => this.staffRepo.create(s));
+    staff.forEach(s => (this.staffRepo as InMemoryStaffRepo).create(s));
 
     const tables = SeedDataInitializer.getWaiterTables();
-    tables.forEach(t => this.cafeteriasRepo.addWaiterTable(t));
+    tables.forEach(t => (this.cafeteriasRepo as InMemoryCafeteriasRepo).addWaiterTable(t));
 
     const cafeterias = SeedDataInitializer.getCafeterias();
-    cafeterias.forEach(c => (this.cafeteriasRepo as any)._getBackingStore().cafeterias.push(c));
+    cafeterias.forEach(c => (this.cafeteriasRepo as InMemoryCafeteriasRepo)._getBackingStore().cafeterias.push(c));
 
     const menuCategories = SeedDataInitializer.getMenuCategories();
-    menuCategories.forEach(mc => this.cafeteriasRepo.addMenuCategory(mc));
+    menuCategories.forEach(mc => (this.cafeteriasRepo as InMemoryCafeteriasRepo).addMenuCategory(mc));
 
     const menuItems = SeedDataInitializer.getMenuItems();
-    menuItems.forEach(mi => this.cafeteriasRepo.addMenuItem(mi));
+    menuItems.forEach(mi => (this.cafeteriasRepo as InMemoryCafeteriasRepo).addMenuItem(mi));
   }
 
-  subscribe(callback: () => void) {
+  subscribe(callback: () => void): () => void {
     this.subscribers.add(callback);
-    return () => this.subscribers.delete(callback);
+    return () => { this.subscribers.delete(callback); };
   }
 
   private notifySubscribers() {
     this.subscribers.forEach(callback => callback());
     if (!USE_SUPABASE) {
       this.persistenceAdapter.saveLater({
-        orders: this.ordersRepo,
-        staff: this.staffRepo,
-        cafeterias: this.cafeteriasRepo,
-        ledger: this.ledgerRepo,
-        config: this.configRepo,
-        securityEvents: this.securityEventsRepo
+        orders: this.ordersRepo as InMemoryOrdersRepo,
+        staff: this.staffRepo as InMemoryStaffRepo,
+        cafeterias: this.cafeteriasRepo as InMemoryCafeteriasRepo,
+        ledger: this.ledgerRepo as InMemoryLedgerRepo,
+        config: this.configRepo as InMemoryConfigRepo,
+        securityEvents: this.securityEventsRepo as InMemorySecurityEventsRepo
       });
     }
   }
@@ -328,7 +328,7 @@ class MockState {
     }
 
     const allTables = await this.cafeteriasRepo.getWaiterTables(cafeteriaId);
-    const table = allTables.find((t: any) => t.referenceCode === table_code);
+    const table = allTables.find((t) => t.referenceCode === table_code);
     if (!table) throw new Error("Table not found or does not belong to this cafeteria.");
     if (!table.is_active) throw new Error("Table is currently inactive.");
 
@@ -342,12 +342,12 @@ class MockState {
       createdAt: new Date(),
       cafeteria_code,
       table_code,
-      table_number_display,
+      table_number_display
     };
 
-    const result = await this.ordersRepo.create(newOrder);
+    await this.ordersRepo.create(newOrder);
     this.notifySubscribers();
-    return result;
+    return newOrder;
   }
 
   async updateOrderStatus(orderId: string, newStatus: OrderStatus, actorId?: string, actorRole?: StaffRole): Promise<Order | undefined> {
@@ -419,6 +419,12 @@ class MockState {
     return result;
   }
 
+  async updateCafeteriaTrialOverride(cafeteriaId: string, trialDays?: number): Promise<Cafeteria | undefined> {
+    const result = await this.cafeteriasRepo.updateTrialOverride(cafeteriaId, trialDays);
+    this.notifySubscribers();
+    return result;
+  }
+
   async getMenuCategories(): Promise<MenuCategory[]> {
     return await this.cafeteriasRepo.getMenuCategories();
   }
@@ -452,6 +458,16 @@ class MockState {
     });
     this.notifySubscribers();
     return result;
+  }
+
+  async updateMenuItemKitchenCategory(itemId: string, kitchenCategoryId: string): Promise<MenuItem | undefined> {
+    const result = await this.cafeteriasRepo.updateMenuItemKitchenCategory(itemId, kitchenCategoryId);
+    this.notifySubscribers();
+    return result;
+  }
+
+  async getMenuItemsByKitchenCategory(kitchenCategoryId: string): Promise<MenuItem[]> {
+    return await this.cafeteriasRepo.getMenuItemsByKitchenCategory(kitchenCategoryId);
   }
 
   async addLedgerEntry(entry: Omit<LedgerEntry, 'id' | 'timestamp'>): Promise<LedgerEntry> {
@@ -506,8 +522,84 @@ class MockState {
     return result;
   }
 
-  async getStaff(): Promise<Staff[]> {
-    return await this.staffRepo.getAll();
+  async getPayoutRecords(): Promise<PayoutRecord[]> {
+    return await this.ledgerRepo.getAllPayoutRecords();
+  }
+
+  async getPayoutRecordsByMarketerId(marketerId: string): Promise<PayoutRecord[]> {
+    return await this.ledgerRepo.getPayoutRecordsByMarketerId(marketerId);
+  }
+
+  async getMarketerBalance(marketerId: string): Promise<number> {
+    const commissions = await this.ledgerRepo.getCommissionsByMarketerId(marketerId);
+    const payouts = await this.ledgerRepo.getPayoutRecordsByMarketerId(marketerId);
+    const totalCommissions = commissions.reduce((sum, e) => sum + e.amount, 0);
+    const totalPayouts = payouts.reduce((sum, p) => sum + p.amount, 0);
+    return totalCommissions - totalPayouts;
+  }
+
+  async getMarketerCommissionHistory(marketerId: string): Promise<LedgerEntry[]> {
+    return await this.ledgerRepo.getCommissionsByMarketerId(marketerId);
+  }
+
+  async getAllMarketerIds(): Promise<string[]> {
+    const entries = await this.ledgerRepo.getAllEntries();
+    const ids = new Set<string>();
+    entries.forEach(e => {
+      if (e.marketerId) ids.add(e.marketerId);
+    });
+    return Array.from(ids);
+  }
+
+  async createPayout(marketerId: string, amount: number, note?: string, createdBy?: string): Promise<PayoutRecord> {
+    const balance = await this.getMarketerBalance(marketerId);
+    if (balance < amount) {
+      throw new Error(`Insufficient balance. Available: ${balance}, Requested: ${amount}`);
+    }
+    const record: PayoutRecord = {
+      id: `payout-${Date.now()}`,
+      marketerId,
+      amount,
+      note,
+      createdAt: new Date(),
+      createdBy: createdBy || 'system'
+    };
+    const result = await this.ledgerRepo.createPayoutRecord(record);
+    await this.ledgerRepo.addEntry({
+      id: `led-${Date.now()}`,
+      type: 'payout_debit',
+      amount,
+      marketerId,
+      timestamp: new Date(),
+      description: note || `Payout to marketer ${marketerId}`
+    });
+    this.notifySubscribers();
+    return result;
+  }
+
+  async getStaff(cafeteriaId?: string): Promise<Staff[]> {
+    if (cafeteriaId) {
+      return await this.staffRepo.getByCafeteriaId(cafeteriaId);
+    }
+    return await this.staffRepo.getByCafeteriaId('');
+  }
+
+  async getStaffById(staffId: string): Promise<Staff | undefined> {
+    return await this.staffRepo.getById(staffId);
+  }
+
+  async addStaff(cafeteriaId: string, name: string, role: StaffRole): Promise<Staff> {
+    const newStaff: Staff = {
+      id: `staff-${Date.now()}`,
+      cafeteriaId,
+      name,
+      role,
+      isActive: true,
+      createdAt: new Date()
+    };
+    const result = await this.staffRepo.create(newStaff);
+    this.notifySubscribers();
+    return result;
   }
 
   async getStaffByCafeteriaId(cafeteriaId: string): Promise<Staff[]> {
@@ -520,6 +612,15 @@ class MockState {
     return result;
   }
 
+  async setWaiterSession(waiterId: string, sectionId: string, cafeteriaId: string): Promise<void> {
+    await this.staffRepo.setWaiterSession(waiterId, sectionId, cafeteriaId);
+    this.notifySubscribers();
+  }
+
+  async getWaiterSession(waiterId: string): Promise<WaiterSession | undefined> {
+    return await this.staffRepo.getWaiterSession(waiterId);
+  }
+
   async logSecurityEvent(event: SecurityEvent): Promise<void> {
     await this.securityEventsRepo.log(event);
     this.notifySubscribers();
@@ -527,6 +628,10 @@ class MockState {
 
   async getSecurityEvents(): Promise<SecurityEvent[]> {
     return await this.securityEventsRepo.getAll();
+  }
+
+  async getSecurityEventsByActorId(actorId: string): Promise<SecurityEvent[]> {
+    return await this.securityEventsRepo.getByActorId(actorId);
   }
 
   async reset() {
@@ -546,12 +651,57 @@ class MockState {
     return await this.cafeteriasRepo.getWaiterSections(cafeteriaId);
   }
 
-  async getWaiterTables(cafeteriaId: string): Promise<WaiterTable[]> {
-    return await this.cafeteriasRepo.getWaiterTables(cafeteriaId);
+  async addWaiterSection(cafeteriaId: string, name: string, description?: string): Promise<WaiterSection> {
+    const section: WaiterSection = {
+      id: `section-${Date.now()}`,
+      cafeteriaId,
+      name,
+      description
+    };
+    const result = await this.cafeteriasRepo.addWaiterSection(section);
+    this.notifySubscribers();
+    return result;
+  }
+
+  async getWaiterTables(cafeteriaId: string, sectionId?: string): Promise<WaiterTable[]> {
+    return await this.cafeteriasRepo.getWaiterTables(cafeteriaId, sectionId);
+  }
+
+  async addWaiterTable(cafeteriaId: string, sectionId: string, tableNumber: string, capacity: number): Promise<WaiterTable> {
+    const table: WaiterTable = {
+      id: `table-${Date.now()}`,
+      cafeteriaId,
+      sectionId,
+      tableNumber,
+      capacity,
+      referenceCode: `${cafeteriaId}T${tableNumber}`,
+      is_active: true
+    };
+    const result = await this.cafeteriasRepo.addWaiterTable(table);
+    this.notifySubscribers();
+    return result;
+  }
+
+  async updateWaiterTableStatus(tableId: string, isActive: boolean): Promise<WaiterTable | undefined> {
+    const result = await this.cafeteriasRepo.updateWaiterTableStatus(tableId, isActive);
+    this.notifySubscribers();
+    return result;
   }
 
   async getKitchenCategories(cafeteriaId: string): Promise<KitchenCategory[]> {
     return await this.cafeteriasRepo.getKitchenCategories(cafeteriaId);
+  }
+
+  async addKitchenCategory(cafeteriaId: string, name: string, description?: string): Promise<KitchenCategory> {
+    const category: KitchenCategory = {
+      id: `kcat-${Date.now()}`,
+      cafeteriaId,
+      name,
+      description
+    };
+    const result = await this.cafeteriasRepo.addKitchenCategory(category);
+    this.notifySubscribers();
+    return result;
   }
 }
 

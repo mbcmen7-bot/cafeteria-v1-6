@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { PayoutRecord } from "@/lib/shared_mock_state";
+
+interface MarketerBalance {
+  marketerId: string;
+  balance: number;
+  commissionCount: number;
+  payoutCount: number;
+}
 
 const PayoutManagement: React.FC = () => {
   const { 
@@ -38,19 +46,67 @@ const PayoutManagement: React.FC = () => {
   const [payoutAmount, setPayoutAmount] = useState<string>('');
   const [payoutNote, setPayoutNote] = useState<string>('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [marketerBalances, setMarketerBalances] = useState<MarketerBalance[]>([]);
+  const [payoutRecords, setPayoutRecords] = useState<PayoutRecord[]>([]);
+  const [selectedBalance, setSelectedBalance] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const marketerIds = getAllMarketerIds();
-  const payoutRecords = getPayoutRecords();
+  const loadData = useCallback(async () => {
+    try {
+      const [ids, records] = await Promise.all([
+        getAllMarketerIds(),
+        getPayoutRecords(),
+      ]);
+      const safeIds = Array.isArray(ids) ? ids : [];
+      const safeRecords = Array.isArray(records) ? records : [];
 
-  // Calculate marketer balances
-  const marketerBalances = marketerIds.map(id => ({
-    marketerId: id,
-    balance: getMarketerBalance(id),
-    commissionCount: ledgerEntries.filter(e => e.marketerId === id && e.type === 'commission_credit').length,
-    payoutCount: payoutRecords.filter(p => p.marketerId === id).length
-  }));
+      const balances = await Promise.all(
+        safeIds.map(async (id) => {
+          const bal = await getMarketerBalance(id);
+          const commissionCount = Array.isArray(ledgerEntries)
+            ? ledgerEntries.filter(e => e.marketerId === id && e.type === 'commission_credit').length
+            : 0;
+          const payoutCount = safeRecords.filter(p => p.marketerId === id).length;
+          return {
+            marketerId: id,
+            balance: typeof bal === 'number' ? bal : 0,
+            commissionCount,
+            payoutCount,
+          };
+        })
+      );
 
-  const handleCreatePayout = () => {
+      setMarketerBalances(balances);
+      setPayoutRecords(safeRecords);
+    } catch (err) {
+      console.error('PayoutManagement load error:', err);
+      setMarketerBalances([]);
+      setPayoutRecords([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getAllMarketerIds, getMarketerBalance, getPayoutRecords, ledgerEntries]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // When selected marketer changes, fetch their current balance
+  useEffect(() => {
+    if (!selectedMarketerId) {
+      setSelectedBalance(0);
+      return;
+    }
+    let cancelled = false;
+    getMarketerBalance(selectedMarketerId).then(bal => {
+      if (!cancelled) setSelectedBalance(typeof bal === 'number' ? bal : 0);
+    }).catch(() => {
+      if (!cancelled) setSelectedBalance(0);
+    });
+    return () => { cancelled = true; };
+  }, [selectedMarketerId, getMarketerBalance]);
+
+  const handleCreatePayout = async () => {
     if (!selectedMarketerId) {
       toast.error('Please select a marketer');
       return;
@@ -63,16 +119,27 @@ const PayoutManagement: React.FC = () => {
     }
 
     try {
-      createPayout(selectedMarketerId, amount, payoutNote || undefined);
+      await createPayout(selectedMarketerId, amount, payoutNote || undefined);
       toast.success(`Payout of ${amount.toLocaleString()} pts created successfully`);
       setSelectedMarketerId('');
       setPayoutAmount('');
       setPayoutNote('');
       setIsDialogOpen(false);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create payout');
+      // Reload data to reflect new payout
+      await loadData();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to create payout';
+      toast.error(message);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen p-4 flex items-center justify-center">
+        <p className="text-muted-foreground">Loading payout data...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen p-4">
@@ -127,7 +194,7 @@ const PayoutManagement: React.FC = () => {
                 />
                 {selectedMarketerId && (
                   <p className="text-xs text-muted-foreground">
-                    Available balance: {getMarketerBalance(selectedMarketerId).toLocaleString()} pts
+                    Available balance: {selectedBalance.toLocaleString()} pts
                   </p>
                 )}
               </div>
@@ -162,24 +229,25 @@ const PayoutManagement: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {marketerBalances.map(mb => (
-                <div key={mb.marketerId} className="border rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div>
-                    <p className="font-bold">{mb.marketerId}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {mb.commissionCount} commission{mb.commissionCount !== 1 ? 's' : ''} · {mb.payoutCount} payout{mb.payoutCount !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-bold text-primary">{mb.balance.toLocaleString()} pts</p>
-                    <p className="text-xs text-muted-foreground">Current Balance</p>
-                  </div>
-                </div>
-              ))}
-              {marketerBalances.length === 0 && (
+              {marketerBalances.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground italic">
                   No marketer data available yet.
                 </div>
+              ) : (
+                marketerBalances.map(mb => (
+                  <div key={mb.marketerId} className="border rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div>
+                      <p className="font-bold">{mb.marketerId}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {mb.commissionCount} commission{mb.commissionCount !== 1 ? 's' : ''} · {mb.payoutCount} payout{mb.payoutCount !== 1 ? 's' : ''}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-2xl font-bold text-primary">{mb.balance.toLocaleString()} pts</p>
+                      <p className="text-xs text-muted-foreground">Current Balance</p>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </CardContent>
@@ -195,27 +263,30 @@ const PayoutManagement: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {payoutRecords.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(record => (
-                <div key={record.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{record.marketerId}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(record.createdAt).toLocaleString()}
-                    </p>
-                    {record.note && (
-                      <p className="text-xs text-muted-foreground mt-1 italic">"{record.note}"</p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-destructive">-{record.amount.toLocaleString()} pts</p>
-                    <p className="text-[10px] text-muted-foreground">ID: {(record.id || "").slice(-8)}</p>
-                  </div>
-                </div>
-              ))}
-              {payoutRecords.length === 0 && (
+              {payoutRecords.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground italic">
                   No payout records yet.
                 </div>
+              ) : (
+                [...payoutRecords]
+                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                  .map(record => (
+                    <div key={record.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">{record.marketerId}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(record.createdAt).toLocaleString()}
+                        </p>
+                        {record.note && (
+                          <p className="text-xs text-muted-foreground mt-1 italic">"{record.note}"</p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold text-destructive">-{record.amount.toLocaleString()} pts</p>
+                        <p className="text-[10px] text-muted-foreground">ID: {record.id.slice(-8)}</p>
+                      </div>
+                    </div>
+                  ))
               )}
             </div>
           </CardContent>

@@ -25,7 +25,8 @@ const TrialControl: React.FC = () => {
   } = useMockState();
   const [, setLocation] = useLocation();
 
-  const [globalDays, setGlobalDays] = useState<string>(trialConfig.globalTrialDays.toString());
+  const globalTrialDays = trialConfig?.globalTrialDays ?? 30;
+  const [globalDays, setGlobalDays] = useState<string>(String(globalTrialDays));
   const [selectedCafeId, setSelectedCafeId] = useState<string>('');
   const [overrideDays, setOverrideDays] = useState<string>('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -64,6 +65,14 @@ const TrialControl: React.FC = () => {
     setOverrideDays('');
     setIsDialogOpen(false);
   };
+
+  if (!trialConfig) {
+    return (
+      <div className="min-h-screen p-4 flex items-center justify-center">
+        <p className="text-muted-foreground">Loading trial configuration...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen p-4">
@@ -149,7 +158,7 @@ const TrialControl: React.FC = () => {
                         onChange={(e) => setSelectedCafeId(e.target.value)}
                       >
                         <option value="">Select cafeteria</option>
-                        {cafeterias.map(cafe => (
+                        {Array.isArray(cafeterias) && cafeterias.map(cafe => (
                           <option key={cafe.id} value={cafe.id}>
                             {cafe.name}
                           </option>
@@ -181,39 +190,40 @@ const TrialControl: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {cafeterias.map(cafe => (
-                <div key={cafe.id} className="border rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {cafe.isTrialExpired && (
-                      <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0" />
-                    )}
-                    <div>
-                      <p className="font-bold">{cafe.name}</p>
-                      <p className="text-xs text-muted-foreground">ID: {cafe.id}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    {cafe.trialDaysOverride !== undefined ? (
-                      <div>
-                        <p className="text-sm font-semibold text-primary">{cafe.trialDaysOverride} days (Override)</p>
-                        <p className="text-xs text-muted-foreground">Custom trial period</p>
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="text-sm font-semibold">{trialConfig.globalTrialDays} days (Global)</p>
-                        <p className="text-xs text-muted-foreground">Using default</p>
-                      </div>
-                    )}
-                    {cafe.isTrialExpired && (
-                      <p className="text-xs text-destructive font-bold mt-1">⚠️ EXPIRED</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {cafeterias.length === 0 && (
+              {!Array.isArray(cafeterias) || cafeterias.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground italic">
                   No cafeterias in the system yet.
                 </div>
+              ) : (
+                cafeterias.map(cafe => (
+                  <div key={cafe.id} className="border rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      {cafe.isTrialExpired && (
+                        <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0" />
+                      )}
+                      <div>
+                        <p className="font-bold">{cafe.name}</p>
+                        <p className="text-xs text-muted-foreground">ID: {cafe.id}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      {cafe.trialDaysOverride !== undefined ? (
+                        <div>
+                          <p className="text-sm font-semibold text-primary">{cafe.trialDaysOverride} days (Override)</p>
+                          <p className="text-xs text-muted-foreground">Custom trial period</p>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="text-sm font-semibold">{trialConfig.globalTrialDays} days (Global)</p>
+                          <p className="text-xs text-muted-foreground">Using default</p>
+                        </div>
+                      )}
+                      {cafe.isTrialExpired && (
+                        <p className="text-xs text-destructive font-bold mt-1">⚠️ EXPIRED</p>
+                      )}
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </CardContent>

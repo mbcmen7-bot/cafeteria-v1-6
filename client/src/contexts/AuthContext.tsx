@@ -27,7 +27,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [guestSessionId, setGuestSessionId] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchProfile = async (uid: string) => {
+  /**
+   * Fetch the user's profile from Supabase and resolve their role.
+   * This is the single authoritative source of role truth — no fallback
+   * to 'customer' unless the DB explicitly returns that role.
+   */
+  const fetchProfile = async (uid: string): Promise<void> => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -35,14 +40,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq('id', uid)
         .single();
 
-      if (error) throw error;
-      if (data) {
-        setProfile(data as Profile);
-        setRole((data as Profile).role);
+      if (error) {
+        console.error("[AuthContext] Error fetching profile:", error);
+        // Do NOT set a fallback role — leave role as null if profile fetch fails.
+        // This prevents owner from being routed to customer view.
+        setProfile(null);
+        setRole(null);
+        return;
       }
-    } catch (error) {
-      console.error("Error fetching profile:", error);
+
+      if (data) {
+        const typedProfile = data as Profile;
+        setProfile(typedProfile);
+        // Only set role if it is explicitly present in the profile
+        if (typedProfile.role) {
+          setRole(typedProfile.role);
+        } else {
+          setRole(null);
+        }
+      }
+    } catch (err) {
+      console.error("[AuthContext] Unexpected error fetching profile:", err);
+      setProfile(null);
+      setRole(null);
     }
+  };
+
+  /**
+   * Clear all authentication state. Used by both logout and the
+   * onAuthStateChange handler when the session is removed.
+   */
+  const clearAuthState = () => {
+    setAuthToken(null);
+    setUserId(null);
+    setUserEmail(null);
+    setRole(null);
+    setProfile(null);
   };
 
   useEffect(() => {
@@ -56,57 +89,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setGuestSessionId(newId);
     }
 
-    // Check current session
+    // Check current session on mount
     const initAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        setAuthToken(session.access_token);
-        setUserId(session.user.id);
-        setUserEmail(session.user.email || null);
-        await fetchProfile(session.user.id);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          setAuthToken(session.access_token);
+          setUserId(session.user.id);
+          setUserEmail(session.user.email ?? null);
+          await fetchProfile(session.user.id);
+        }
+      } catch (err) {
+        console.error("[AuthContext] Error initializing auth:", err);
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     };
 
     initAuth();
 
-    // Listen for auth changes
+    // Listen for auth state changes (sign-in, sign-out, token refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session) {
         setAuthToken(session.access_token);
         setUserId(session.user.id);
-        setUserEmail(session.user.email || null);
+        setUserEmail(session.user.email ?? null);
+        // Always re-fetch profile on auth state change to ensure role is current
         await fetchProfile(session.user.id);
       } else {
-        setAuthToken(null);
-        setUserId(null);
-        setUserEmail(null);
-        setRole(null);
-        setProfile(null);
+        // Session removed — clear all state immediately
+        clearAuthState();
       }
       setIsLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => { subscription.unsubscribe(); };
   }, []);
 
-  const logout = async () => {
+  /**
+   * Logout: await signOut, clear all local state, then force a full page
+   * redirect to "/" to ensure no stale state remains in memory.
+   */
+  const logout = async (): Promise<void> => {
     try {
-      await supabase.auth.signOut();
-      setAuthToken(null);
-      setUserId(null);
-      setUserEmail(null);
-      setRole(null);
-      setProfile(null);
-      toast.success("Logged out successfully");
+      // Clear local state first to prevent any race conditions
+      clearAuthState();
+      // Then sign out from Supabase
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        console.error("[AuthContext] Logout error:", error);
+        toast.error("Error signing out: " + error.message);
+      } else {
+        toast.success("Logged out successfully");
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Unknown error";
+      console.error("[AuthContext] Unexpected logout error:", err);
+      toast.error("Error logging out: " + message);
+    } finally {
+      // Force full page reload to "/" to clear all in-memory state
       window.location.href = "/";
-    } catch (error: any) {
-      console.error("Logout error:", error);
-      toast.error("Error logging out: " + (error.message || "Unknown error"));
     }
   };
 
-  const refreshProfile = async () => {
+  const refreshProfile = async (): Promise<void> => {
     if (userId) {
       await fetchProfile(userId);
     }

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useMockState } from "@/contexts/MockStateContext";
 import { useLocation } from "wouter";
 import { ArrowLeft, Wallet, TrendingUp, History, DollarSign } from "lucide-react";
+import type { LedgerEntry, PayoutRecord } from "@/lib/shared_mock_state";
 
 // Mock marketer ID - in real app this would come from auth context
 const CURRENT_MARKETER_ID = 'marketer-001';
@@ -17,16 +18,56 @@ const MarketerDashboard: React.FC = () => {
   } = useMockState();
   const [, setLocation] = useLocation();
 
-  const balance = getMarketerBalance(CURRENT_MARKETER_ID);
-  const commissionHistory = getMarketerCommissionHistory(CURRENT_MARKETER_ID);
-  const payoutHistory = getPayoutRecordsByMarketerId(CURRENT_MARKETER_ID);
+  const [balance, setBalance] = useState<number>(0);
+  const [commissionHistory, setCommissionHistory] = useState<LedgerEntry[]>([]);
+  const [payoutHistory, setPayoutHistory] = useState<PayoutRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [bal, commissions, payouts] = await Promise.all([
+          getMarketerBalance(CURRENT_MARKETER_ID),
+          getMarketerCommissionHistory(CURRENT_MARKETER_ID),
+          getPayoutRecordsByMarketerId(CURRENT_MARKETER_ID),
+        ]);
+        if (!cancelled) {
+          setBalance(typeof bal === 'number' ? bal : 0);
+          setCommissionHistory(Array.isArray(commissions) ? commissions : []);
+          setPayoutHistory(Array.isArray(payouts) ? payouts : []);
+        }
+      } catch (err) {
+        console.error('MarketerDashboard load error:', err);
+        if (!cancelled) {
+          setBalance(0);
+          setCommissionHistory([]);
+          setPayoutHistory([]);
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [getMarketerBalance, getMarketerCommissionHistory, getPayoutRecordsByMarketerId]);
 
   // Calculate total commissions earned
   const totalCommissionsEarned = commissionHistory.reduce((sum, entry) => sum + entry.amount, 0);
   const totalPayoutsReceived = payoutHistory.reduce((sum, payout) => sum + payout.amount, 0);
 
   // Get cafeterias managed by this marketer
-  const managedCafeterias = cafeterias.filter(c => c.marketerId === CURRENT_MARKETER_ID);
+  const managedCafeterias = Array.isArray(cafeterias)
+    ? cafeterias.filter(c => c.marketerId === CURRENT_MARKETER_ID)
+    : [];
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen p-4 flex items-center justify-center">
+        <p className="text-muted-foreground">Loading marketer data...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen p-4">
@@ -106,26 +147,30 @@ const MarketerDashboard: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {(Array.isArray(commissionHistory) ? commissionHistory : []).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 20).map(entry => (
-                <div key={entry.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm">{entry.description}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(entry.timestamp).toLocaleString()}
-                    </p>
-                    {entry.orderId && (
-                      <p className="text-[10px] text-muted-foreground">Order: {(entry.orderId || "").slice(-8)}</p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-green-600">+{entry.amount.toLocaleString()} pts</p>
-                  </div>
-                </div>
-              ))}
-              {commissionHistory.length === 0 && (
+              {commissionHistory.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground italic">
                   No commission history yet.
                 </div>
+              ) : (
+                [...commissionHistory]
+                  .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+                  .slice(0, 20)
+                  .map(entry => (
+                    <div key={entry.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-sm">{entry.description}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(entry.timestamp).toLocaleString()}
+                        </p>
+                        {entry.orderId && (
+                          <p className="text-[10px] text-muted-foreground">Order: {entry.orderId.slice(-8)}</p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold text-green-600">+{entry.amount.toLocaleString()} pts</p>
+                      </div>
+                    </div>
+                  ))
               )}
             </div>
           </CardContent>
@@ -141,27 +186,30 @@ const MarketerDashboard: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {payoutHistory.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(payout => (
-                <div key={payout.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm">Payout Received</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(payout.createdAt).toLocaleString()}
-                    </p>
-                    {payout.note && (
-                      <p className="text-xs text-muted-foreground mt-1 italic">"{payout.note}"</p>
-                    )}
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-destructive">-{payout.amount.toLocaleString()} pts</p>
-                    <p className="text-[10px] text-muted-foreground">ID: {(payout.id || "").slice(-8)}</p>
-                  </div>
-                </div>
-              ))}
-              {payoutHistory.length === 0 && (
+              {payoutHistory.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground italic">
                   No payout history yet.
                 </div>
+              ) : (
+                [...payoutHistory]
+                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                  .map(payout => (
+                    <div key={payout.id} className="border rounded-lg p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-sm">Payout Received</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(payout.createdAt).toLocaleString()}
+                        </p>
+                        {payout.note && (
+                          <p className="text-xs text-muted-foreground mt-1 italic">"{payout.note}"</p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold text-destructive">-{payout.amount.toLocaleString()} pts</p>
+                        <p className="text-[10px] text-muted-foreground">ID: {payout.id.slice(-8)}</p>
+                      </div>
+                    </div>
+                  ))
               )}
             </div>
           </CardContent>

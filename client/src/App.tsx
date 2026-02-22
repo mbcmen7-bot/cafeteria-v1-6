@@ -19,23 +19,48 @@ import MarketerDashboard from "./pages/MarketerDashboard";
 import ReportsPage from "./pages/ReportsPage";
 import TrialControl from "./pages/TrialControl";
 
-
 function Router() {
   return (
     <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/orders"} component={Orders} />
-      <Route path={"/orders/:sessionId"} component={Orders} />
-      <Route path={"/order-status/:orderId"} component={OrderStatus} />
-      <Route path={"/waiter"} component={WaiterBoard} />
-      <Route path={"/kitchen"} component={KitchenKDS} />
-      <Route path={"/admin"} component={AdminDashboard} />
-      <Route path={"/owner"} component={OwnerDashboard} />
-      <Route path={"/ledger"} component={LedgerView} />
-      <Route path={"/payouts"} component={PayoutManagement} />
-      <Route path={"/marketer"} component={MarketerDashboard} />
-      <Route path={"/reports"} component={ReportsPage} />
-      <Route path={"/trial-control"} component={TrialControl} />
+      <Route path={"/"}>
+        <ErrorBoundary><Home /></ErrorBoundary>
+      </Route>
+      <Route path={"/orders"}>
+        <ErrorBoundary><Orders /></ErrorBoundary>
+      </Route>
+      <Route path={"/orders/:sessionId"}>
+        <ErrorBoundary><Orders /></ErrorBoundary>
+      </Route>
+      <Route path={"/order-status/:orderId"}>
+        <ErrorBoundary><OrderStatus /></ErrorBoundary>
+      </Route>
+      <Route path={"/waiter"}>
+        <ErrorBoundary><WaiterBoard /></ErrorBoundary>
+      </Route>
+      <Route path={"/kitchen"}>
+        <ErrorBoundary><KitchenKDS /></ErrorBoundary>
+      </Route>
+      <Route path={"/admin"}>
+        <ErrorBoundary><AdminDashboard /></ErrorBoundary>
+      </Route>
+      <Route path={"/owner"}>
+        <ErrorBoundary><OwnerDashboard /></ErrorBoundary>
+      </Route>
+      <Route path={"/ledger"}>
+        <ErrorBoundary><LedgerView /></ErrorBoundary>
+      </Route>
+      <Route path={"/payouts"}>
+        <ErrorBoundary><PayoutManagement /></ErrorBoundary>
+      </Route>
+      <Route path={"/marketer"}>
+        <ErrorBoundary><MarketerDashboard /></ErrorBoundary>
+      </Route>
+      <Route path={"/reports"}>
+        <ErrorBoundary><ReportsPage /></ErrorBoundary>
+      </Route>
+      <Route path={"/trial-control"}>
+        <ErrorBoundary><TrialControl /></ErrorBoundary>
+      </Route>
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
@@ -43,17 +68,11 @@ function Router() {
   );
 }
 
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
-
 function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider
         defaultTheme="dark"
-        // switchable
       >
         <AuthProvider>
           <MockStateProvider>

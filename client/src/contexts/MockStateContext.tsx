@@ -21,6 +21,9 @@ import {
   type SecurityEvent
 } from '../lib/shared_mock_state';
 
+// Re-export types that pages import from this module
+export type { CommissionConfig, SecurityEvent, WaiterSection, WaiterTable, KitchenCategory, WaiterSession, Staff, StaffRole };
+
 interface MockStateContextType {
   orders: Order[];
   cafeterias: Cafeteria[];
@@ -140,7 +143,7 @@ export const MockStateProvider: React.FC<{ children: ReactNode }> = ({ children 
 
       // Get items for all categories
       const menuItems = (await Promise.all(
-        menuCategories.map(cat => mockState.getMenuItemsByCategoryId(cat.id))
+        menuCategories.map((cat: MenuCategory) => mockState.getMenuItemsByCategoryId(cat.id))
       )).flat();
 
       // For pilot, we use a default cafeteria ID if none specified
@@ -154,19 +157,19 @@ export const MockStateProvider: React.FC<{ children: ReactNode }> = ({ children 
       ]);
 
       setState({
-        orders,
-        cafeterias,
-        menuCategories,
-        menuItems,
-        ledgerEntries,
+        orders: Array.isArray(orders) ? orders : [],
+        cafeterias: Array.isArray(cafeterias) ? cafeterias : [],
+        menuCategories: Array.isArray(menuCategories) ? menuCategories : [],
+        menuItems: Array.isArray(menuItems) ? menuItems : [],
+        ledgerEntries: Array.isArray(ledgerEntries) ? ledgerEntries : [],
         commissionConfig,
-        rechargeRequests,
-        payoutRecords,
+        rechargeRequests: Array.isArray(rechargeRequests) ? rechargeRequests : [],
+        payoutRecords: Array.isArray(payoutRecords) ? payoutRecords : [],
         trialConfig,
-        waiterSections,
-        waiterTables,
-        kitchenCategories,
-        staff
+        waiterSections: Array.isArray(waiterSections) ? waiterSections : [],
+        waiterTables: Array.isArray(waiterTables) ? waiterTables : [],
+        kitchenCategories: Array.isArray(kitchenCategories) ? kitchenCategories : [],
+        staff: Array.isArray(staff) ? staff : [],
       });
     } catch (error) {
       console.error("Error refreshing state:", error);
@@ -180,7 +183,7 @@ export const MockStateProvider: React.FC<{ children: ReactNode }> = ({ children 
     const unsubscribe = mockState.subscribe(() => {
       refreshState();
     });
-    return () => unsubscribe();
+    return () => { unsubscribe(); };
   }, []);
 
   const contextValue: MockStateContextType = {
@@ -251,5 +254,3 @@ export const useMockState = () => {
   }
   return context;
 };
-
-export type { WaiterSection, WaiterTable, KitchenCategory, WaiterSession, Staff, StaffRole };

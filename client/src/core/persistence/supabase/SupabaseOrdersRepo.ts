@@ -46,8 +46,7 @@ export class SupabaseOrdersRepo implements IOrdersRepo {
         status: orderData.status,
         total_amount: orderData.total,
         table_code: orderData.table_code,
-        table_number_display: orderData.table_number_display,
-        qr_payload: orderData.qr_payload ? JSON.stringify(orderData.qr_payload) : null
+        table_number_display: orderData.table_number_display
       })
       .select()
       .single();
@@ -86,23 +85,22 @@ export class SupabaseOrdersRepo implements IOrdersRepo {
     return this.mapToOrder(data);
   }
 
-  private mapToOrder(data: any): Order {
+  private mapToOrder(data: Record<string, unknown>): Order {
     return {
-      id: data.id,
-      sessionId: data.session_id,
-      cafeteriaId: data.cafeteria_id,
-      status: data.status,
+      id: data.id as string,
+      sessionId: data.session_id as string,
+      cafeteriaId: data.cafeteria_id as string,
+      status: data.status as OrderStatus,
       total: Number(data.total_amount),
-      createdAt: new Date(data.created_at),
-
-      table_code: data.table_code,
-      table_number_display: data.table_number_display,
-      items: (data.order_items || []).map((item: any) => ({
-        menuItemId: item.menu_item_id,
-        name: item.name,
+      createdAt: new Date(data.created_at as string),
+      table_code: data.table_code as string | undefined,
+      table_number_display: data.table_number_display as string | undefined,
+      items: ((data.order_items as Record<string, unknown>[] | null) || []).map((item) => ({
+        menuItemId: item.menu_item_id as string,
+        name: item.name as string,
         price: Number(item.price),
-        quantity: item.quantity,
-        notes: item.notes
+        quantity: item.quantity as number,
+        notes: item.notes as string | undefined
       }))
     };
   }
