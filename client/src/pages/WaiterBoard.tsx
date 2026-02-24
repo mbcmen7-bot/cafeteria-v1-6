@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useMockState } from "@/contexts/MockStateContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, AlertCircle } from "lucide-react";
+import { ArrowLeft, AlertCircle, LogOut } from "lucide-react";
 import { type Order } from "@/lib/shared_mock_state";
 
 const WaiterBoard: React.FC = () => {
   const { updateOrderStatus, getOrders, waiterSections, waiterTables, staff, subscribe } = useMockState();
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
   const [selectedSection, setSelectedSection] = useState<string>("all");
   const [currentWaiterId, setCurrentWaiterId] = useState<string>("staff-001");
@@ -94,17 +96,23 @@ const WaiterBoard: React.FC = () => {
             {currentWaiter && <p className="text-sm text-muted-foreground">Logged in as: {currentWaiter.name}</p>}
           </div>
         </div>
-        <select 
-          className="bg-background border rounded p-2 text-sm"
-          value={currentWaiterId}
-          onChange={(e) => setCurrentWaiterId(e.target.value)}
-        >
-          {staff.filter(s => s.role === 'waiter').map(waiter => (
-            <option key={waiter.id} value={waiter.id}>
-              {waiter.name} {waiter.isActive ? '(Active)' : '(Disabled)'}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select 
+            className="bg-background border rounded p-2 text-sm"
+            value={currentWaiterId}
+            onChange={(e) => setCurrentWaiterId(e.target.value)}
+          >
+            {staff.filter(s => s.role === 'waiter').map(waiter => (
+              <option key={waiter.id} value={waiter.id}>
+                {waiter.name} {waiter.isActive ? '(Active)' : '(Disabled)'}
+              </option>
+            ))}
+          </select>
+          <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+            <LogOut className="h-4 w-4" />
+            Logout
+          </Button>
+        </div>
       </div>
 
       {/* Section Filter */}

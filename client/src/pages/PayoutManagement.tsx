@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useMockState } from "@/contexts/MockStateContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, DollarSign, History, Wallet } from "lucide-react";
+import { ArrowLeft, DollarSign, History, Wallet, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -40,6 +41,7 @@ const PayoutManagement: React.FC = () => {
     getPayoutRecords,
     ledgerEntries 
   } = useMockState();
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
   const [selectedMarketerId, setSelectedMarketerId] = useState<string>('');
@@ -153,7 +155,12 @@ const PayoutManagement: React.FC = () => {
             Payout Management
           </h1>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+            <LogOut className="h-4 w-4" />
+            Logout
+          </Button>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button>
               <DollarSign className="h-4 w-4 mr-2" />
@@ -219,6 +226,7 @@ const PayoutManagement: React.FC = () => {
             </div>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6">

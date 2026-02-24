@@ -5,15 +5,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMockState } from "@/contexts/MockStateContext";
 import { useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 const LedgerView: React.FC = () => {
   const { ledgerEntries } = useMockState();
+  const { role } = useAuth();
   const [, setLocation] = useLocation();
+
+  // Navigate back to the appropriate dashboard based on role
+  const handleBack = () => {
+    if (role === 'owner') setLocation('/owner');
+    else setLocation('/admin');
+  };
 
   return (
     <div className="min-h-screen p-4">
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" onClick={() => setLocation("/admin")}>
+        <Button variant="ghost" size="icon" onClick={handleBack}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <h1 className="text-2xl font-bold">Immutable Ledger View</h1>

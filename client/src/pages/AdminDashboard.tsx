@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMockState, CommissionConfig } from "@/contexts/MockStateContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, Plus, Copy, Check, Settings2, Wallet, Upload, Clock, AlertTriangle, Table, RotateCcw, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Copy, Check, Settings2, Wallet, Upload, Clock, AlertTriangle, Table, RotateCcw, Loader2, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 const AdminDashboard: React.FC = () => {
@@ -30,6 +31,7 @@ const AdminDashboard: React.FC = () => {
     updateStaffStatus,
     getWaiterTables
   } = useMockState();
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
   // State for forms
@@ -265,6 +267,10 @@ const AdminDashboard: React.FC = () => {
           <Button variant="destructive" size="sm" onClick={handleResetSandbox}>
             <RotateCcw className="h-4 w-4 mr-2" />
             Reset Sandbox
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+            <LogOut className="h-4 w-4" />
+            Logout
           </Button>
         </div>
       </div>

@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useMockState } from "@/contexts/MockStateContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, Wallet, TrendingUp, History, DollarSign } from "lucide-react";
+import { ArrowLeft, Wallet, TrendingUp, History, DollarSign, LogOut } from "lucide-react";
 import type { LedgerEntry, PayoutRecord } from "@/lib/shared_mock_state";
+import { useAuth } from "@/contexts/AuthContext";
 
-// Mock marketer ID - in real app this would come from auth context
-const CURRENT_MARKETER_ID = 'marketer-001';
+// Marketer ID is resolved from auth context (staff.id linked to auth user)
 
 const MarketerDashboard: React.FC = () => {
   const { 
@@ -16,6 +16,8 @@ const MarketerDashboard: React.FC = () => {
     getPayoutRecordsByMarketerId,
     cafeterias
   } = useMockState();
+  const { profile, logout } = useAuth();
+  const CURRENT_MARKETER_ID = profile?.id || '';
   const [, setLocation] = useLocation();
 
   const [balance, setBalance] = useState<number>(0);
@@ -73,7 +75,7 @@ const MarketerDashboard: React.FC = () => {
     <div className="min-h-screen p-4">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/admin")}>
+          <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -81,6 +83,10 @@ const MarketerDashboard: React.FC = () => {
             Marketer Dashboard
           </h1>
         </div>
+        <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+          <LogOut className="h-4 w-4" />
+          Logout
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-6">

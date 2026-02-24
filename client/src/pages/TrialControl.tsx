@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMockState } from "@/contexts/MockStateContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, Clock, Settings, Building2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Clock, Settings, Building2, AlertTriangle, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -23,6 +24,7 @@ const TrialControl: React.FC = () => {
     cafeterias,
     updateCafeteriaTrialOverride
   } = useMockState();
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
   const globalTrialDays = trialConfig?.globalTrialDays ?? 30;
@@ -86,6 +88,10 @@ const TrialControl: React.FC = () => {
             Trial Control
           </h1>
         </div>
+        <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+          <LogOut className="h-4 w-4" />
+          Logout
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-6">

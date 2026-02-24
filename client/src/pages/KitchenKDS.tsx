@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useMockState } from "@/contexts/MockStateContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { ArrowLeft, AlertCircle } from "lucide-react";
+import { ArrowLeft, AlertCircle, LogOut } from "lucide-react";
 import { type Order, type MenuItem } from "@/lib/shared_mock_state";
 
 const KitchenKDS: React.FC = () => {
   const { updateOrderStatus, getOrders, kitchenCategories, staff, getMenuItemById, subscribe } = useMockState();
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
   const [currentChefId, setCurrentChefId] = useState<string>("staff-003");
   const [allOrders, setAllOrders] = useState<Order[]>([]);
@@ -110,17 +112,23 @@ const KitchenKDS: React.FC = () => {
             {currentChef && <p className="text-sm text-muted-foreground">Logged in as: {currentChef.name}</p>}
           </div>
         </div>
-        <select 
-          className="bg-background border rounded p-2 text-sm"
-          value={currentChefId}
-          onChange={(e) => setCurrentChefId(e.target.value)}
-        >
-          {staff.filter(s => s.role === 'kitchen').map(chef => (
-            <option key={chef.id} value={chef.id}>
-              {chef.name} {chef.isActive ? '(Active)' : '(Disabled)'}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select 
+            className="bg-background border rounded p-2 text-sm"
+            value={currentChefId}
+            onChange={(e) => setCurrentChefId(e.target.value)}
+          >
+            {staff.filter(s => s.role === 'kitchen').map(chef => (
+              <option key={chef.id} value={chef.id}>
+                {chef.name} {chef.isActive ? '(Active)' : '(Disabled)'}
+              </option>
+            ))}
+          </select>
+          <Button variant="ghost" size="sm" onClick={() => logout()} className="gap-2">
+            <LogOut className="h-4 w-4" />
+            Logout
+          </Button>
+        </div>
       </div>
 
       {/* Kitchen Category Info */}
