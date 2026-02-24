@@ -56,6 +56,31 @@ export default function Home() {
     }
   }, [cafeterias]);
 
+  // Auto-redirect to role-specific dashboard after login.
+  // Wait until auth is no longer loading and role is resolved.
+  useEffect(() => {
+    if (authLoading || !isLoggedIn || !role) return;
+    switch (role) {
+      case 'owner':
+        setLocation('/owner');
+        break;
+      case 'marketer':
+        setLocation('/marketer');
+        break;
+      case 'cafe_admin':
+      case 'manager':
+        setLocation('/admin');
+        break;
+      case 'waiter':
+        setLocation('/waiter');
+        break;
+      case 'kitchen':
+        setLocation('/kitchen');
+        break;
+      // 'customer' and null: stay on home page
+    }
+  }, [isLoggedIn, role, authLoading]);
+
   const addMarkersToMap = (cafes: any[]) => {
     if (!mapRef.current) return;
 

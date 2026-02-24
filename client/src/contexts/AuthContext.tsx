@@ -1,7 +1,29 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { nanoid } from "nanoid";
-import { supabase, type Profile, type AppRole } from "@/lib/supabase";
+import { supabase, type AppRole } from "@/lib/supabase";
 import { toast } from "sonner";
+
+// Staff row shape from the `staff` table (used for role resolution)
+interface StaffRow {
+  id: string;
+  cafeteria_id: string;
+  name: string;
+  role: AppRole;
+  email: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// Profile type exposed via context (mapped from staff row)
+export interface Profile {
+  id: string;
+  email: string;
+  role: AppRole;
+  cafeteria_id?: string;
+  created_at: string;
+  updated_at: string;
+}
 
 interface AuthContextType {
   authToken: string | null;
@@ -28,37 +50,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   /**
-   * Fetch the user's profile from Supabase and resolve their role.
-   * This is the single authoritative source of role truth — no fallback
-   * to 'customer' unless the DB explicitly returns that role.
+   * Fetch the user's role from the `staff` table using their auth user ID.
+   * The staff table uses the auth.users UUID as the primary key for the owner row.
+   * Falls back to email lookup for non-owner staff.
+   * This is the single authoritative source of role truth.
    */
   const fetchProfile = async (uid: string): Promise<void> => {
     try {
+      // Primary lookup: staff table by id (UUID matches auth.users.id for owner)
       const { data, error } = await supabase
-        .from('profiles')
+        .from('staff')
         .select('*')
         .eq('id', uid)
         .single();
 
-      if (error) {
-        console.error("[AuthContext] Error fetching profile:", error);
-        // Do NOT set a fallback role — leave role as null if profile fetch fails.
-        // This prevents owner from being routed to customer view.
-        setProfile(null);
-        setRole(null);
+      if (!error && data) {
+        const staffRow = data as StaffRow;
+        const mappedProfile: Profile = {
+          id: staffRow.id,
+          email: staffRow.email || '',
+          role: staffRow.role,
+          cafeteria_id: staffRow.cafeteria_id,
+          created_at: staffRow.created_at,
+          updated_at: staffRow.updated_at,
+        };
+        setProfile(mappedProfile);
+        setRole(staffRow.role);
+        console.log(`[AuthContext] Role resolved from staff table by id: ${staffRow.role}`);
         return;
       }
 
-      if (data) {
-        const typedProfile = data as Profile;
-        setProfile(typedProfile);
-        // Only set role if it is explicitly present in the profile
-        if (typedProfile.role) {
-          setRole(typedProfile.role);
-        } else {
-          setRole(null);
+      // If not found by id, try email lookup (for non-owner staff)
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user?.email) {
+        const { data: staffByEmail, error: emailError } = await supabase
+          .from('staff')
+          .select('*')
+          .eq('email', user.email)
+          .eq('is_active', true)
+          .single();
+
+        if (!emailError && staffByEmail) {
+          const staffRow = staffByEmail as StaffRow;
+          const mappedProfile: Profile = {
+            id: uid,
+            email: staffRow.email || user.email,
+            role: staffRow.role,
+            cafeteria_id: staffRow.cafeteria_id,
+            created_at: staffRow.created_at,
+            updated_at: staffRow.updated_at,
+          };
+          setProfile(mappedProfile);
+          setRole(staffRow.role);
+          console.log(`[AuthContext] Role resolved from staff table by email: ${staffRow.role}`);
+          return;
         }
       }
+
+      // No staff row found — leave role as null (do NOT default to customer)
+      console.warn(`[AuthContext] No staff row found for uid=${uid}. Role left as null.`);
+      setProfile(null);
+      setRole(null);
     } catch (err) {
       console.error("[AuthContext] Unexpected error fetching profile:", err);
       setProfile(null);

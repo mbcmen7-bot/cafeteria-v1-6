@@ -163,7 +163,7 @@ const MarketerDashboard: React.FC = () => {
                           {new Date(entry.timestamp).toLocaleString()}
                         </p>
                         {entry.orderId && (
-                          <p className="text-[10px] text-muted-foreground">Order: {entry.orderId.slice(-8)}</p>
+                          <p className="text-[10px] text-muted-foreground">Order: {(entry.orderId || '').slice(-8)}</p>
                         )}
                       </div>
                       <div className="text-right">
@@ -206,7 +206,7 @@ const MarketerDashboard: React.FC = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-lg font-bold text-destructive">-{payout.amount.toLocaleString()} pts</p>
-                        <p className="text-[10px] text-muted-foreground">ID: {payout.id.slice(-8)}</p>
+                        <p className="text-[10px] text-muted-foreground">ID: {(payout.id || '').slice(-8)}</p>
                       </div>
                     </div>
                   ))

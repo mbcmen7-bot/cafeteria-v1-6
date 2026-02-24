@@ -11,6 +11,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export type AppRole = 'owner' | 'marketer' | 'cafe_admin' | 'manager' | 'waiter' | 'kitchen' | 'customer';
 
+// Profile type - kept for backward compatibility; AuthContext resolves role from staff table
 export interface Profile {
   id: string;
   email: string;

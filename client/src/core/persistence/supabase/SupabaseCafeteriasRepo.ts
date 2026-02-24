@@ -29,17 +29,17 @@ export class SupabaseCafeteriasRepo implements ICafeteriasRepo {
   async updatePoints(cafeteriaId: string, pointsChange: number): Promise<Cafeteria | undefined> {
     const { data: current, error: fetchError } = await supabase
       .from('cafeterias')
-      .select('points')
+      .select('points_balance')
       .eq('id', cafeteriaId)
       .single();
     
     if (fetchError) throw fetchError;
 
-    const newPoints = Number(current.points) + pointsChange;
+    const newPoints = Number(current.points_balance) + pointsChange;
 
     const { data, error } = await supabase
       .from('cafeterias')
-      .update({ points: newPoints })
+      .update({ points_balance: newPoints })
       .eq('id', cafeteriaId)
       .select()
       .single();
@@ -51,7 +51,7 @@ export class SupabaseCafeteriasRepo implements ICafeteriasRepo {
   async updateTrialOverride(cafeteriaId: string, trialDays?: number): Promise<Cafeteria | undefined> {
     const { data, error } = await supabase
       .from('cafeterias')
-      .update({ trial_days_override: trialDays })
+      .update({ trial_override_days: trialDays })
       .eq('id', cafeteriaId)
       .select()
       .single();
@@ -277,21 +277,24 @@ export class SupabaseCafeteriasRepo implements ICafeteriasRepo {
   private mapToCafeteria(data: any): Cafeteria {
     return {
       id: data.id,
-      name: data.name,
-      description: data.description,
-      address: data.address,
-      phone: data.phone,
-      rating: Number(data.rating),
-      reviewCount: data.review_count,
-      imageUrl: data.image_url,
-      latitude: Number(data.latitude),
-      longitude: Number(data.longitude),
-      isOpen: data.is_open,
-      openingHours: data.opening_hours,
-      points: Number(data.points),
+      name: data.name || '',
+      description: data.description || '',
+      address: data.address || '',
+      phone: data.phone || '',
+      // DB may not have display fields; provide safe defaults
+      rating: Number(data.rating) || 0,
+      reviewCount: Number(data.review_count) || 0,
+      imageUrl: data.image_url || data.logo_url || '',
+      latitude: Number(data.latitude) || 0,
+      longitude: Number(data.longitude) || 0,
+      isOpen: data.is_open ?? true,
+      openingHours: data.opening_hours || '',
+      // DB uses points_balance column name
+      points: Number(data.points_balance ?? data.points) || 0,
       marketerId: data.marketer_id,
-      isTrialExpired: data.is_trial_expired,
-      trialDaysOverride: data.trial_days_override,
+      isTrialExpired: data.is_trial_expired ?? false,
+      // DB uses trial_override_days column name
+      trialDaysOverride: data.trial_override_days ?? data.trial_days_override,
       code: data.code
     };
   }
