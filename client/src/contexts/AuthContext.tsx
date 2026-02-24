@@ -184,10 +184,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const logout = async (): Promise<void> => {
     try {
-      // Clear local state first to prevent any race conditions
-      clearAuthState();
-      // Then sign out from Supabase
+      // 1. Sign out from Supabase first
       const { error } = await supabase.auth.signOut();
+      
+      // 2. Clear local storage items that might hold session data
+      localStorage.removeItem("supabase.auth.token");
+      
+      // 3. Clear state
+      clearAuthState();
+
       if (error) {
         console.error("[AuthContext] Logout error:", error);
         toast.error("Error signing out: " + error.message);
@@ -199,8 +204,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("[AuthContext] Unexpected logout error:", err);
       toast.error("Error logging out: " + message);
     } finally {
-      // Force full page reload to "/" to clear all in-memory state
-      window.location.href = "/";
+      // 4. Force full page reload to "/" to ensure all state and caches are cleared
+      window.location.replace("/");
     }
   };
 

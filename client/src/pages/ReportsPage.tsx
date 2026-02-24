@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 
 type UserRole = 'owner' | 'admin' | 'manager' | 'marketer' | 'waiter' | 'kitchen';
 
@@ -284,21 +285,17 @@ const ReportsPage: React.FC = () => {
           <CardTitle>Today's Summary</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <p className="text-xs text-muted-foreground">Orders Today</p>
+              <p className="text-xs text-muted-foreground uppercase font-bold">Orders Taken</p>
               <p className="text-2xl font-bold">{orderStats.todayOrders}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Paid Today</p>
-              <p className="text-2xl font-bold">{orderStats.todayPaidOrders}</p>
+              <p className="text-xs text-muted-foreground uppercase font-bold">Paid Orders</p>
+              <p className="text-2xl font-bold text-green-600">{orderStats.todayPaidOrders}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Today Revenue</p>
-              <p className="text-2xl font-bold">${orderStats.todayRevenue.toFixed(2)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Total Orders</p>
+              <p className="text-xs text-muted-foreground uppercase font-bold">Total Orders</p>
               <p className="text-2xl font-bold">{orderStats.totalOrders}</p>
             </div>
           </div>
@@ -311,12 +308,12 @@ const ReportsPage: React.FC = () => {
     <div className="min-h-screen p-4">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/admin")}>
+          <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-primary" />
-            Reports Dashboard
+            Performance Reports
           </h1>
         </div>
       </div>
@@ -348,8 +345,8 @@ const ReportsPage: React.FC = () => {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Cafeterias</SelectItem>
-                {cafeterias.map(cafe => (
-                  <SelectItem key={cafe.id} value={cafe.id}>{cafe.name}</SelectItem>
+                {cafeterias.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -357,18 +354,15 @@ const ReportsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Render role-specific reports */}
-      {selectedRole === 'owner' && renderOwnerReport()}
-      {(selectedRole === 'admin' || selectedRole === 'manager') && renderAdminManagerReport()}
-      {selectedRole === 'marketer' && renderMarketerReport()}
-      {(selectedRole === 'waiter' || selectedRole === 'kitchen') && renderWaiterKitchenReport()}
+      {/* Report Content */}
+      <div className="space-y-6">
+        {selectedRole === 'owner' && renderOwnerReport()}
+        {(selectedRole === 'admin' || selectedRole === 'manager') && renderAdminManagerReport()}
+        {selectedRole === 'marketer' && renderMarketerReport()}
+        {(selectedRole === 'waiter' || selectedRole === 'kitchen') && renderWaiterKitchenReport()}
+      </div>
     </div>
   );
 };
-
-// Missing Label import
-function Label({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <label className={className}>{children}</label>;
-}
 
 export default ReportsPage;

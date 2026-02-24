@@ -18,6 +18,7 @@ import PayoutManagement from "./pages/PayoutManagement";
 import MarketerDashboard from "./pages/MarketerDashboard";
 import ReportsPage from "./pages/ReportsPage";
 import TrialControl from "./pages/TrialControl";
+import { ProtectedRoute } from "./components/ProtectedRoute";
 
 function Router() {
   return (
@@ -34,33 +35,62 @@ function Router() {
       <Route path={"/order-status/:orderId"}>
         <ErrorBoundary><OrderStatus /></ErrorBoundary>
       </Route>
-      <Route path={"/waiter"}>
-        <ErrorBoundary><WaiterBoard /></ErrorBoundary>
-      </Route>
-      <Route path={"/kitchen"}>
-        <ErrorBoundary><KitchenKDS /></ErrorBoundary>
-      </Route>
-      <Route path={"/admin"}>
-        <ErrorBoundary><AdminDashboard /></ErrorBoundary>
-      </Route>
-      <Route path={"/owner"}>
-        <ErrorBoundary><OwnerDashboard /></ErrorBoundary>
-      </Route>
-      <Route path={"/ledger"}>
-        <ErrorBoundary><LedgerView /></ErrorBoundary>
-      </Route>
-      <Route path={"/payouts"}>
-        <ErrorBoundary><PayoutManagement /></ErrorBoundary>
-      </Route>
-      <Route path={"/marketer"}>
-        <ErrorBoundary><MarketerDashboard /></ErrorBoundary>
-      </Route>
-      <Route path={"/reports"}>
-        <ErrorBoundary><ReportsPage /></ErrorBoundary>
-      </Route>
-      <Route path={"/trial-control"}>
-        <ErrorBoundary><TrialControl /></ErrorBoundary>
-      </Route>
+
+      {/* Protected Routes */}
+      <ProtectedRoute 
+        path="/owner" 
+        component={OwnerDashboard} 
+        allowedRoles={['owner']} 
+      />
+      
+      <ProtectedRoute 
+        path="/admin" 
+        component={AdminDashboard} 
+        allowedRoles={['cafe_admin', 'manager']} 
+      />
+
+      <ProtectedRoute 
+        path="/waiter" 
+        component={WaiterBoard} 
+        allowedRoles={['waiter']} 
+      />
+
+      <ProtectedRoute 
+        path="/kitchen" 
+        component={KitchenKDS} 
+        allowedRoles={['kitchen']} 
+      />
+
+      <ProtectedRoute 
+        path="/marketer" 
+        component={MarketerDashboard} 
+        allowedRoles={['marketer']} 
+      />
+
+      <ProtectedRoute 
+        path="/ledger" 
+        component={LedgerView} 
+        allowedRoles={['owner', 'cafe_admin']} 
+      />
+
+      <ProtectedRoute 
+        path="/payouts" 
+        component={PayoutManagement} 
+        allowedRoles={['owner']} 
+      />
+
+      <ProtectedRoute 
+        path="/reports" 
+        component={ReportsPage} 
+        allowedRoles={['owner', 'cafe_admin', 'manager']} 
+      />
+
+      <ProtectedRoute 
+        path="/trial-control" 
+        component={TrialControl} 
+        allowedRoles={['owner']} 
+      />
+
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
