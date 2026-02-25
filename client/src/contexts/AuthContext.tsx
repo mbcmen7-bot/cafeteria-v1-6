@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { supabase, type AppRole } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -38,6 +38,28 @@ interface AuthContextType {
   refreshProfile: () => Promise<void>;
 }
 
+/**
+ * Role priority order: higher index = higher priority.
+ * When multiple staff rows match the same auth user, the highest-priority role wins.
+ */
+const ROLE_PRIORITY: AppRole[] = [
+  'customer',
+  'kitchen',
+  'waiter',
+  'marketer',
+  'manager',
+  'cafe_admin',
+  'owner',
+];
+
+function pickHighestRole(rows: StaffRow[]): StaffRow {
+  return rows.reduce((best, current) => {
+    const bestIdx = ROLE_PRIORITY.indexOf(best.role);
+    const currIdx = ROLE_PRIORITY.indexOf(current.role);
+    return currIdx > bestIdx ? current : best;
+  });
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -47,70 +69,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<AppRole | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [guestSessionId, setGuestSessionId] = useState<string>("");
+  // Start as true — only flip to false once initAuth has fully completed.
   const [isLoading, setIsLoading] = useState(true);
 
   /**
+   * Guard: track whether the initial session check has completed.
+   * The onAuthStateChange listener must NOT clear isLoading until after
+   * initAuth has run (to avoid the race where the listener fires first
+   * with an incomplete state and prematurely sets isLoading=false).
+   */
+  const initDoneRef = useRef(false);
+
+  /**
    * Fetch the user's role from the `staff` table using their auth user ID.
-   * The staff table uses the auth.users UUID as the primary key for the owner row.
-   * Falls back to email lookup for non-owner staff.
+   * Priority lookup order:
+   *   1. All rows where staff.id = auth uid (owner row uses auth.users.id as PK)
+   *   2. All active rows where staff.email = user email
+   * If multiple rows match, the highest-priority role wins (owner > cafe_admin > … > customer).
    * This is the single authoritative source of role truth.
    */
-  const fetchProfile = async (uid: string): Promise<void> => {
+  const fetchProfile = async (uid: string, email?: string | null): Promise<void> => {
     try {
-      // Primary lookup: staff table by id (UUID matches auth.users.id for owner)
-      const { data, error } = await supabase
+      // Primary lookup: all staff rows by id (UUID matches auth.users.id for owner row)
+      const { data: byId, error: idError } = await supabase
         .from('staff')
         .select('*')
-        .eq('id', uid)
-        .single();
+        .eq('id', uid);
 
-      if (!error && data) {
-        const staffRow = data as StaffRow;
-        const mappedProfile: Profile = {
-          id: staffRow.id,
-          email: staffRow.email || '',
-          role: staffRow.role,
-          cafeteria_id: staffRow.cafeteria_id,
-          created_at: staffRow.created_at,
-          updated_at: staffRow.updated_at,
-        };
-        setProfile(mappedProfile);
-        setRole(staffRow.role);
-        console.log(`[AuthContext] Role resolved from staff table by id: ${staffRow.role}`);
-        return;
-      }
+      const idRows: StaffRow[] = (!idError && Array.isArray(byId)) ? byId : [];
 
-      // If not found by id, try email lookup (for non-owner staff)
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user?.email) {
-        const { data: staffByEmail, error: emailError } = await supabase
+      // Secondary lookup: all active staff rows by email (for non-owner staff)
+      let emailRows: StaffRow[] = [];
+      const lookupEmail = email ?? null;
+      if (lookupEmail) {
+        const { data: byEmail, error: emailError } = await supabase
           .from('staff')
           .select('*')
-          .eq('email', user.email)
-          .eq('is_active', true)
-          .single();
+          .eq('email', lookupEmail)
+          .eq('is_active', true);
 
-        if (!emailError && staffByEmail) {
-          const staffRow = staffByEmail as StaffRow;
-          const mappedProfile: Profile = {
-            id: uid,
-            email: staffRow.email || user.email,
-            role: staffRow.role,
-            cafeteria_id: staffRow.cafeteria_id,
-            created_at: staffRow.created_at,
-            updated_at: staffRow.updated_at,
-          };
-          setProfile(mappedProfile);
-          setRole(staffRow.role);
-          console.log(`[AuthContext] Role resolved from staff table by email: ${staffRow.role}`);
-          return;
+        emailRows = (!emailError && Array.isArray(byEmail)) ? byEmail : [];
+      }
+
+      // Merge, deduplicate by id, then pick highest-priority role
+      const allRows = [...idRows];
+      for (const row of emailRows) {
+        if (!allRows.find(r => r.id === row.id)) {
+          allRows.push(row);
         }
       }
 
-      // No staff row found — leave role as null (do NOT default to customer)
-      console.warn(`[AuthContext] No staff row found for uid=${uid}. Role left as null.`);
-      setProfile(null);
-      setRole(null);
+      if (allRows.length === 0) {
+        // No staff row found — leave role as null (do NOT default to customer)
+        console.warn(`[AuthContext] No staff row found for uid=${uid}. Role left as null.`);
+        setProfile(null);
+        setRole(null);
+        return;
+      }
+
+      const staffRow = pickHighestRole(allRows);
+      const mappedProfile: Profile = {
+        id: uid, // always use the auth uid as the profile id
+        email: staffRow.email || lookupEmail || '',
+        role: staffRow.role,
+        cafeteria_id: staffRow.cafeteria_id,
+        created_at: staffRow.created_at,
+        updated_at: staffRow.updated_at,
+      };
+      setProfile(mappedProfile);
+      setRole(staffRow.role);
+      console.log(
+        `[AuthContext] Role resolved from ${allRows.length} staff row(s): ${staffRow.role}`,
+        allRows.map(r => `${r.role}(id=${r.id.slice(-6)})`)
+      );
     } catch (err) {
       console.error("[AuthContext] Unexpected error fetching profile:", err);
       setProfile(null);
@@ -141,7 +172,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setGuestSessionId(newId);
     }
 
-    // Check current session on mount
+    /**
+     * initAuth: checks the current session on mount.
+     * This is the ONLY place that sets isLoading=false for the initial load.
+     * The onAuthStateChange listener will NOT set isLoading=false until after
+     * initAuth completes (guarded by initDoneRef).
+     */
     const initAuth = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
@@ -149,30 +185,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAuthToken(session.access_token);
           setUserId(session.user.id);
           setUserEmail(session.user.email ?? null);
-          await fetchProfile(session.user.id);
+          // Await full profile resolution before clearing isLoading
+          await fetchProfile(session.user.id, session.user.email);
         }
       } catch (err) {
         console.error("[AuthContext] Error initializing auth:", err);
       } finally {
+        // Mark init as done and release the loading gate
+        initDoneRef.current = true;
         setIsLoading(false);
       }
     };
 
     initAuth();
 
-    // Listen for auth state changes (sign-in, sign-out, token refresh)
+    /**
+     * Listen for auth state changes (sign-in, sign-out, token refresh).
+     * IMPORTANT: Do NOT set isLoading=false here during the initial SIGNED_IN
+     * event that fires synchronously on mount — initAuth handles that.
+     * Only update state for subsequent events (token refresh, sign-out, etc.).
+     */
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session) {
         setAuthToken(session.access_token);
         setUserId(session.user.id);
         setUserEmail(session.user.email ?? null);
-        // Always re-fetch profile on auth state change to ensure role is current
-        await fetchProfile(session.user.id);
+
+        if (initDoneRef.current) {
+          // Subsequent sign-in / token refresh after initial load
+          await fetchProfile(session.user.id, session.user.email);
+        }
+        // If initDoneRef is false, initAuth is still running — don't interfere
       } else {
         // Session removed — clear all state immediately
         clearAuthState();
+        if (initDoneRef.current) {
+          // Already past initial load; keep isLoading false
+          setIsLoading(false);
+        }
       }
-      setIsLoading(false);
     });
 
     return () => { subscription.unsubscribe(); };
@@ -186,10 +237,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       // 1. Sign out from Supabase first
       const { error } = await supabase.auth.signOut();
-      
+
       // 2. Clear local storage items that might hold session data
       localStorage.removeItem("supabase.auth.token");
-      
+
       // 3. Clear state
       clearAuthState();
 
@@ -211,7 +262,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = async (): Promise<void> => {
     if (userId) {
-      await fetchProfile(userId);
+      await fetchProfile(userId, userEmail);
     }
   };
 

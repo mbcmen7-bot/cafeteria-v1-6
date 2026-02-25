@@ -817,7 +817,7 @@ const OwnerDashboard: React.FC = () => {
                             {event.blocked ? '❌' : '✓'} {event.attemptedAction}
                           </p>
                           <p className="text-muted-foreground">
-                            Actor: {event.actorId.slice(-8)} ({event.role})
+                            Actor: {(event.actorId || '').slice(-8)} ({event.role})
                           </p>
                           {event.reason && (
                             <p className="text-red-600 font-semibold">{event.reason}</p>

@@ -10,6 +10,23 @@ interface ProtectedRouteProps {
   allowedRoles: AppRole[];
 }
 
+/**
+ * Map each role to its home dashboard path.
+ * Used to redirect users who land on the wrong route.
+ */
+function roleDashboard(role: AppRole): string {
+  switch (role) {
+    case 'owner':     return '/owner';
+    case 'marketer':  return '/marketer';
+    case 'cafe_admin':
+    case 'manager':   return '/admin';
+    case 'waiter':    return '/waiter';
+    case 'kitchen':   return '/kitchen';
+    case 'customer':
+    default:          return '/';
+  }
+}
+
 export function ProtectedRoute({
   path,
   component: Component,
@@ -19,21 +36,32 @@ export function ProtectedRoute({
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    // Only redirect once auth has fully resolved (not loading, role is determined)
-    if (!isLoading) {
-      if (!isLoggedIn) {
-        toast.error("Please login to access this page");
-        setLocation("/");
-      } else if (role !== null && !allowedRoles.includes(role)) {
-        // Role is resolved and is NOT in the allowed list — block access
-        toast.error(`Access denied: your role (${role}) cannot access this page`);
-        setLocation("/");
-      }
-      // If role is null but user is logged in: still loading profile — wait
-    }
-  }, [isLoggedIn, role, isLoading, allowedRoles, setLocation]);
+    // Only act once auth has fully resolved (isLoading=false AND role is determined)
+    if (isLoading) return;
 
-  // Show spinner while auth is loading
+    if (!isLoggedIn) {
+      toast.error("Please login to access this page");
+      setLocation("/");
+      return;
+    }
+
+    // role is null means logged in but no staff row found — redirect to home
+    if (role === null) {
+      toast.error("Your account has no assigned role. Please contact support.");
+      setLocation("/");
+      return;
+    }
+
+    if (!allowedRoles.includes(role)) {
+      // Role is resolved and is NOT in the allowed list — redirect to correct dashboard
+      toast.error(`Access denied: your role (${role}) cannot access this page`);
+      setLocation(roleDashboard(role));
+    }
+  }, [isLoggedIn, role, isLoading, path]);
+
+  // ── Render logic ──────────────────────────────────────────────────────────
+
+  // Show spinner while auth is loading (prevents any flash of content)
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
